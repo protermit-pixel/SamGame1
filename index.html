@@ -1,0 +1,239 @@
+﻿<!DOCTYPE html>
+<html>
+<head>
+	<title>be1.ru</title>
+</head>
+<body>
+<p>&lt;!DOCTYPE html&gt;<br />
+&lt;html lang=&quot;ru&quot;&gt;&lt;head&gt;&lt;meta charset=&quot;utf-8&quot;&gt;<br />
+&lt;meta name=&quot;viewport&quot; content=&quot;width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no&quot;&gt;<br />
+&lt;title&gt;Всё Sam&lt;/title&gt;<br />
+&lt;style&gt;<br />
+*{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:none;box-sizing:border-box}<br />
+html,body{margin:0;height:100%;background:#111;overflow:hidden;font-family:sans-serif}<br />
+#wrap{position:fixed;inset:0;display:flex;align-items:center;justify-content:center}<br />
+canvas{background:#9be;width:100%;height:100%;object-fit:contain;max-width:calc(100vh*2);max-height:calc(100vw/2)}<br />
+.b{position:fixed;bottom:14px;width:70px;height:70px;border-radius:50%;background:rgba(255,255,255,.35);border:2px solid rgba(255,255,255,.7);color:#fff;font-size:26px;display:flex;align-items:center;justify-content:center}<br />
+.b:active{background:rgba(255,255,255,.7)}<br />
+#quiz{position:fixed;inset:0;z-index:10;background:rgba(20,20,50,.93);color:#fff;display:none;flex-direction:column;align-items:center;justify-content:center;padding:8px;text-align:center}<br />
+#quiz h2{margin:0 0 6px;font-size:clamp(14px,4vh,24px)}<br />
+#quiz .q{font-size:clamp(14px,4.5vh,24px);margin-bottom:8px;max-width:90%}<br />
+#quiz .grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;width:min(92%,700px)}<br />
+#quiz button{padding:clamp(6px,2.5vh,16px);font-size:clamp(12px,3.8vh,20px);border:2px solid #8a8aff;border-radius:10px;background:#2b2b6b;color:#fff}<br />
+#quiz button.ok{background:#1e9d4a}#quiz button.bad{background:#c0392b}<br />
+&lt;/style&gt;&lt;/head&gt;&lt;body&gt;<br />
+&lt;div id=&quot;wrap&quot;&gt;&lt;canvas id=&quot;c&quot; width=&quot;800&quot; height=&quot;400&quot;&gt;&lt;/canvas&gt;&lt;/div&gt;<br />
+&lt;div class=&quot;b&quot; id=&quot;bl&quot; style=&quot;left:14px&quot;&gt;◀&lt;/div&gt;<br />
+&lt;div class=&quot;b&quot; id=&quot;br&quot; style=&quot;left:96px&quot;&gt;▶&lt;/div&gt;<br />
+&lt;div class=&quot;b&quot; id=&quot;bj&quot; style=&quot;right:14px&quot;&gt;⤒&lt;/div&gt;<br />
+&lt;div class=&quot;b&quot; id=&quot;bd&quot; style=&quot;right:96px;font-size:14px&quot;&gt;РЫВОК&lt;/div&gt;<br />
+&lt;div class=&quot;b&quot; id=&quot;bx&quot; style=&quot;right:178px;font-size:14px&quot;&gt;ОГОНЬ&lt;/div&gt;<br />
+&lt;div id=&quot;quiz&quot;&gt;&lt;/div&gt;<br />
+&lt;script&gt;<br />
+const c=document.getElementById(&#39;c&#39;),g=c.getContext(&#39;2d&#39;),qz=document.getElementById(&#39;quiz&#39;);<br />
+const K={};<br />
+onkeydown=e=&gt;{K[e.code]=1;if(e.code==&#39;Space&#39;)jump()};onkeyup=e=&gt;K[e.code]=0;<br />
+function bind(id,code,fn){<br />
+&nbsp;const el=document.getElementById(id);<br />
+&nbsp;const on=e=&gt;{e.preventDefault();K[code]=1;if(fn)fn()};<br />
+&nbsp;const off=e=&gt;{e.preventDefault();K[code]=0};<br />
+&nbsp;el.addEventListener(&#39;touchstart&#39;,on,{passive:false});<br />
+&nbsp;el.addEventListener(&#39;touchend&#39;,off,{passive:false});<br />
+&nbsp;el.addEventListener(&#39;touchcancel&#39;,off,{passive:false});<br />
+&nbsp;el.addEventListener(&#39;mousedown&#39;,on);el.addEventListener(&#39;mouseup&#39;,off);<br />
+}<br />
+bind(&#39;bl&#39;,&#39;ArrowLeft&#39;);bind(&#39;br&#39;,&#39;ArrowRight&#39;);bind(&#39;bj&#39;,&#39;Jump&#39;,()=&gt;jump());<br />
+bind(&#39;bd&#39;,&#39;ShiftLeft&#39;);bind(&#39;bx&#39;,&#39;KeyX&#39;);<br />
+c.addEventListener(&#39;touchstart&#39;,()=&gt;{if(state==&#39;win&#39;||state==&#39;lose&#39;)initAll()},{passive:true});</p>
+
+<p>const G=0.45,JUMP=-10.5,SHIELD_TIME=480,PASS=5;<br />
+const SKY=[&#39;#9be&#39;,&#39;#e9b07a&#39;,&#39;#7a8ad6&#39;];<br />
+const LEVELS=[<br />
+&nbsp;{name:&#39;Galaxy S26&#39;,speed:1.5,extra:0},<br />
+&nbsp;{name:&#39;Galaxy S26 Ultra&#39;,speed:2,extra:1},<br />
+&nbsp;{name:&#39;Galaxy S26+&#39;,speed:2.5,extra:2}<br />
+];<br />
+const QUIZ=[<br />
+&nbsp;[<br />
+&nbsp; {q:&#39;Какой процессор установлен в Galaxy S26?&#39;,a:[&#39;Exynos 2600 (2 нм)&#39;,&#39;Snapdragon 8 Elite Gen 5&#39;,&#39;Exynos 2400 (4 нм)&#39;,&#39;Dimensity 9400&#39;]},<br />
+&nbsp; {q:&#39;Ёмкость аккумулятора Galaxy S26?&#39;,a:[&#39;4300 мАч&#39;,&#39;5000 мАч&#39;,&#39;4900 мАч&#39;,&#39;4500 мАч&#39;]},<br />
+&nbsp; {q:&#39;Диагональ экрана Galaxy S26?&#39;,a:[&#39;6.3&quot;&#39;,&#39;6.7&quot;&#39;,&#39;6.9&quot;&#39;,&#39;6.1&quot;&#39;]},<br />
+&nbsp; {q:&#39;Сколько весит Galaxy S26?&#39;,a:[&#39;167 г&#39;,&#39;190 г&#39;,&#39;214 г&#39;,&#39;155 г&#39;]},<br />
+&nbsp; {q:&#39;Какая основная (широкоугольная) камера у Galaxy S26?&#39;,a:[&#39;50 МП, F 1.8&#39;,&#39;12 МП, F 2.2&#39;,&#39;10 МП, F 2.4&#39;,&#39;200 МП, F 1.4&#39;]}<br />
+&nbsp;],<br />
+&nbsp;[<br />
+&nbsp; {q:&#39;Сколько мегапикселей у основной камеры Galaxy S26 Ultra?&#39;,a:[&#39;200 МП&#39;,&#39;50 МП&#39;,&#39;108 МП&#39;,&#39;12 МП&#39;]},<br />
+&nbsp; {q:&#39;Какой процессор в Galaxy S26 Ultra?&#39;,a:[&#39;Snapdragon 8 Elite Gen 5 для Galaxy&#39;,&#39;Exynos 2600&#39;,&#39;Snapdragon 8 Gen 2&#39;,&#39;Exynos 2200&#39;]},<br />
+&nbsp; {q:&#39;Мощность проводной зарядки Galaxy S26 Ultra?&#39;,a:[&#39;60 Вт&#39;,&#39;25 Вт&#39;,&#39;45 Вт&#39;,&#39;15 Вт&#39;]},<br />
+&nbsp; {q:&#39;Высота Galaxy S26 Ultra?&#39;,a:[&#39;163.6 мм&#39;,&#39;149.6 мм&#39;,&#39;158.4 мм&#39;,&#39;170.2 мм&#39;]},<br />
+&nbsp; {q:&#39;На сколько больше света улавливает камера Ultra при ночной съёмке?&#39;,a:[&#39;На 47%&#39;,&#39;На 20%&#39;,&#39;На 65%&#39;,&#39;На 10%&#39;]}<br />
+&nbsp;],<br />
+&nbsp;[<br />
+&nbsp; {q:&#39;Диагональ экрана Galaxy S26+?&#39;,a:[&#39;6.7&quot;&#39;,&#39;6.3&quot;&#39;,&#39;6.9&quot;&#39;,&#39;6.5&quot;&#39;]},<br />
+&nbsp; {q:&#39;Ёмкость аккумулятора Galaxy S26+?&#39;,a:[&#39;4900 мАч&#39;,&#39;4300 мАч&#39;,&#39;5000 мАч&#39;,&#39;5200 мАч&#39;]},<br />
+&nbsp; {q:&#39;Сколько весит Galaxy S26+?&#39;,a:[&#39;190 г&#39;,&#39;167 г&#39;,&#39;214 г&#39;,&#39;200 г&#39;]},<br />
+&nbsp; {q:&#39;Какая толщина у Galaxy S26+?&#39;,a:[&#39;7.3 мм&#39;,&#39;7.2 мм&#39;,&#39;7.9 мм&#39;,&#39;8.1 мм&#39;]},<br />
+&nbsp; {q:&#39;Какое разрешение экрана у Galaxy S26+?&#39;,a:[&#39;QHD+ (3120&times;1440)&#39;,&#39;FHD+ (2340&times;1080)&#39;,&#39;HD+ (1600&times;720)&#39;,&#39;4K (3840&times;2160)&#39;]}<br />
+&nbsp;]<br />
+];<br />
+let P,cam,items,shields,enemies,bullets,plats,goal,hp,score,state,lvl,shotCd=0;<br />
+function initAll(){lvl=0;hp=3;qz.style.display=&#39;none&#39;;loadLevel()}<br />
+function loadLevel(){<br />
+&nbsp;P={x:50,y:200,w:36,h:52,vx:0,vy:0,jumps:0,dash:0,face:1,inv:0,shield:0};<br />
+&nbsp;score=0;cam=0;state=&#39;play&#39;;bullets=[];<br />
+&nbsp;c.style.background=SKY[lvl];<br />
+&nbsp;const L=LEVELS[lvl];<br />
+&nbsp;plats=[{x:0,y:350,w:700,h:50},{x:800,y:350,w:500,h:50},{x:1400,y:350,w:950,h:50},<br />
+&nbsp; {x:300,y:270,w:120,h:15},{x:520,y:200,w:120,h:15},{x:900,y:260,w:120,h:15},<br />
+&nbsp; {x:1100,y:200,w:120,h:15},{x:1550,y:260,w:150,h:15},{x:1800,y:200,w:120,h:15}];<br />
+&nbsp;items=[[350,240],[560,170],[950,230],[1140,170],[1600,230],[1850,170],[2000,320]].map(a=&gt;({x:a[0],y:a[1],got:0}));<br />
+&nbsp;shields=[[450,320],[1250,320],[1500,320]].map(a=&gt;({x:a[0],y:a[1],got:0}));<br />
+&nbsp;let en=[[600,320,500,700],[1000,320,820,1280],[1700,320,1420,2000],[2050,320,1900,2150]];<br />
+&nbsp;if(L.extra&gt;=1)en.push([1450,320,1420,1700]);<br />
+&nbsp;if(L.extra&gt;=2)en.push([900,320,820,1100]);<br />
+&nbsp;enemies=en.map(a=&gt;({x:a[0],y:a[1],l:a[2],r:a[3],d:1,hp:2}));<br />
+&nbsp;goal={x:2200,y:260,w:90,h:90};<br />
+}<br />
+function jump(){if(state==&#39;play&#39;&amp;&amp;P.jumps&lt;2){P.vy=JUMP;P.jumps++}}<br />
+function hit(a,b){return a.x&lt;b.x+b.w&amp;&amp;a.x+a.w&gt;b.x&amp;&amp;a.y&lt;b.y+b.h&amp;&amp;a.y+a.h&gt;b.y}<br />
+function hurt(){hp--;if(hp&lt;=0)state=&#39;lose&#39;}<br />
+function update(){<br />
+&nbsp;if(state!=&#39;play&#39;){if((state==&#39;win&#39;||state==&#39;lose&#39;)&amp;&amp;K.Enter)initAll();return}<br />
+&nbsp;let ax=(K.ArrowRight?1:0)-(K.ArrowLeft?1:0);<br />
+&nbsp;if(ax)P.face=ax;<br />
+&nbsp;P.vx+=ax*0.4;P.vx*=0.9;<br />
+&nbsp;if(K.ShiftLeft&amp;&amp;P.dash&gt;=0){P.dash=-30;P.vx=P.face*14}<br />
+&nbsp;if(P.dash&lt;0)P.dash++;<br />
+&nbsp;if(K.KeyX&amp;&amp;shotCd&lt;=0){bullets.push({x:P.x+P.w/2,y:P.y+26,w:8,h:4,vx:P.face*9});shotCd=20}<br />
+&nbsp;shotCd--;<br />
+&nbsp;P.vy+=G;P.x+=P.vx;P.y+=P.vy;<br />
+&nbsp;for(const p of plats){<br />
+&nbsp; if(hit(P,p)){<br />
+&nbsp; &nbsp;if(P.vy&gt;0&amp;&amp;P.y+P.h-P.vy&lt;=p.y+2){P.y=p.y-P.h;P.vy=0;P.jumps=0}<br />
+&nbsp; &nbsp;else if(P.vy&lt;0&amp;&amp;P.y-P.vy&gt;=p.y+p.h-2){P.y=p.y+p.h;P.vy=0}<br />
+&nbsp; &nbsp;else{P.x-=P.vx;P.vx=0}<br />
+&nbsp; }<br />
+&nbsp;}<br />
+&nbsp;if(P.x&lt;0)P.x=0;<br />
+&nbsp;if(P.y&gt;450){hurt();P.x=Math.max(50,cam+50);P.y=0;P.vy=0}<br />
+&nbsp;for(const i of items)if(!i.got&amp;&amp;hit(P,{x:i.x,y:i.y,w:20,h:30})){i.got=1;score++}<br />
+&nbsp;for(const s of shields)if(!s.got&amp;&amp;hit(P,{x:s.x,y:s.y,w:28,h:28})){s.got=1;P.shield=SHIELD_TIME}<br />
+&nbsp;for(const e of enemies){<br />
+&nbsp; if(e.hp&lt;=0)continue;<br />
+&nbsp; e.x+=e.d*LEVELS[lvl].speed;if(e.x&lt;e.l||e.x&gt;e.r)e.d*=-1;<br />
+&nbsp; const eb={x:e.x,y:e.y,w:28,h:30};<br />
+&nbsp; if(hit(P,eb)&amp;&amp;P.inv&lt;=0&amp;&amp;P.shield&lt;=0){hurt();P.inv=60;P.vy=-7;P.vx=-P.face*6}<br />
+&nbsp; for(const b of bullets)if(hit(b,eb)){e.hp--;b.x=-9999}<br />
+&nbsp;}<br />
+&nbsp;P.inv--;if(P.shield&gt;0)P.shield--;<br />
+&nbsp;bullets.forEach(b=&gt;b.x+=b.vx);bullets=bullets.filter(b=&gt;Math.abs(b.x-P.x)&lt;800);<br />
+&nbsp;if(state==&#39;play&#39;&amp;&amp;hit(P,goal)){if(score&gt;=items.length)startQuiz();else{P.x-=60;P.vx=0}}<br />
+&nbsp;cam=Math.max(0,P.x-300);<br />
+}<br />
+let qs,qi,right;<br />
+function shuf(a){a=a.slice();for(let i=a.length-1;i&gt;0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}<br />
+function startQuiz(){<br />
+&nbsp;state=&#39;quiz&#39;;K.ArrowLeft=K.ArrowRight=K.ShiftLeft=K.KeyX=0;<br />
+&nbsp;qs=shuf(QUIZ[lvl]);qi=0;right=0;qz.style.display=&#39;flex&#39;;showQ();<br />
+}<br />
+function showQ(){<br />
+&nbsp;const q=qs[qi],opts=shuf(q.a);<br />
+&nbsp;qz.innerHTML=&#39;&lt;h2&gt;Тест по &#39;+LEVELS[lvl].name+&#39; &middot; вопрос &#39;+(qi+1)+&#39;/5&lt;/h2&gt;&lt;div class=&quot;q&quot;&gt;&#39;+q.q+&#39;&lt;/div&gt;&lt;div class=&quot;grid&quot;&gt;&#39;+<br />
+&nbsp; opts.map(o=&gt;&#39;&lt;button&gt;&#39;+o+&#39;&lt;/button&gt;&#39;).join(&#39;&#39;)+&#39;&lt;/div&gt;&#39;;<br />
+&nbsp;qz.querySelectorAll(&#39;button&#39;).forEach(b=&gt;b.onclick=()=&gt;{<br />
+&nbsp; qz.querySelectorAll(&#39;button&#39;).forEach(x=&gt;{x.disabled=true;if(x.textContent==q.a[0])x.classList.add(&#39;ok&#39;)});<br />
+&nbsp; if(b.textContent==q.a[0])right++;else b.classList.add(&#39;bad&#39;);<br />
+&nbsp; setTimeout(()=&gt;{qi++;qi&lt;5?showQ():endQuiz()},800);<br />
+&nbsp;});<br />
+}<br />
+function endQuiz(){<br />
+&nbsp;const pass=right&gt;=PASS,last=lvl==LEVELS.length-1;<br />
+&nbsp;qz.innerHTML=&#39;&lt;h2&gt;Результат: &#39;+right+&#39; из 5&lt;/h2&gt;&lt;div class=&quot;q&quot;&gt;&#39;+<br />
+&nbsp; (pass?&#39;Всё верно! Идём дальше без потерь.&#39;:&#39;Есть ошибки: на следующем уровне минус одно сердце.&#39;)+&#39;&lt;/div&gt;&lt;div class=&quot;grid&quot;&gt;&lt;button id=&quot;nx&quot;&gt;&#39;+(last?&#39;Завершить&#39;:&#39;Дальше&#39;)+&#39;&lt;/button&gt;&lt;/div&gt;&#39;;<br />
+&nbsp;document.getElementById(&#39;nx&#39;).onclick=()=&gt;{<br />
+&nbsp; qz.style.display=&#39;none&#39;;<br />
+&nbsp; if(!pass)hp--;<br />
+&nbsp; if(hp&lt;=0){state=&#39;lose&#39;;return}<br />
+&nbsp; if(last){state=&#39;win&#39;;return}<br />
+&nbsp; lvl++;loadLevel();<br />
+&nbsp;};<br />
+}<br />
+function rr(x,y,w,h,r,col){g.fillStyle=col;g.beginPath();g.roundRect(x,y,w,h,r);g.fill()}<br />
+function drawPhone(x,y){<br />
+&nbsp;y+=Math.sin(Date.now()/250+x)*2;<br />
+&nbsp;rr(x,y,20,30,4,&#39;#1b1b1f&#39;);rr(x+2,y+3,16,24,2,&#39;#3b8cff&#39;);<br />
+&nbsp;g.fillStyle=&#39;#8fd0ff&#39;;g.fillRect(x+4,y+6,12,5);<br />
+&nbsp;g.fillStyle=&#39;#fff&#39;;g.fillRect(x+4,y+14,5,5);g.fillRect(x+11,y+14,5,5);<br />
+&nbsp;g.fillStyle=&#39;#000&#39;;g.beginPath();g.arc(x+10,y+5,1.2,0,7);g.fill();<br />
+&nbsp;g.fillStyle=&#39;#fff&#39;;g.font=&#39;bold 4px sans-serif&#39;;g.textAlign=&#39;center&#39;;g.fillText(&#39;SAMSUNG&#39;,x+10,y+24);<br />
+}<br />
+function drawWatch(x,y,s){<br />
+&nbsp;s=s||1;g.save();g.translate(x,y);g.scale(s,s);<br />
+&nbsp;g.fillStyle=&#39;#2a2a2e&#39;;g.fillRect(8,0,12,28);<br />
+&nbsp;g.fillStyle=&#39;#ff7a00&#39;;g.fillRect(8,0,12,4);g.fillRect(8,24,12,4);<br />
+&nbsp;g.fillStyle=&#39;#8a8a90&#39;;g.beginPath();g.roundRect(3,6,22,16,5);g.fill();<br />
+&nbsp;g.fillStyle=&#39;#d5d5da&#39;;g.beginPath();g.roundRect(4,7,20,14,4);g.fill();<br />
+&nbsp;g.fillStyle=&#39;#050510&#39;;g.beginPath();g.roundRect(6,9,16,10,3);g.fill();<br />
+&nbsp;g.fillStyle=&#39;#4de1ff&#39;;g.font=&#39;bold 6px sans-serif&#39;;g.textAlign=&#39;center&#39;;g.fillText(&#39;9&#39;,14,17);<br />
+&nbsp;g.fillStyle=&#39;#ff7a00&#39;;g.fillRect(25,12,2,4);<br />
+&nbsp;g.restore();<br />
+}<br />
+function drawStore(x,y){<br />
+&nbsp;g.fillStyle=&#39;#dcdcec&#39;;g.fillRect(x,y+18,90,72);<br />
+&nbsp;g.fillStyle=&#39;#4a4a8a&#39;;g.fillRect(x-4,y,98,20);<br />
+&nbsp;g.fillStyle=&#39;#fff&#39;;g.font=&#39;bold 8px sans-serif&#39;;g.textAlign=&#39;center&#39;;g.fillText(&#39;ЦИФРОВАЯ ТЕХНИКА&#39;,x+45,y+13);<br />
+&nbsp;g.fillStyle=&#39;#7fd0ff&#39;;g.fillRect(x+6,y+28,44,34);<br />
+&nbsp;g.fillStyle=&#39;#1b1b1f&#39;;g.fillRect(x+12,y+33,8,14);g.fillRect(x+24,y+33,8,14);g.fillRect(x+36,y+33,8,14);<br />
+&nbsp;g.fillStyle=&#39;#3b8cff&#39;;g.fillRect(x+13,y+35,6,10);g.fillRect(x+25,y+35,6,10);g.fillRect(x+37,y+35,6,10);<br />
+&nbsp;g.fillStyle=&#39;#5a3a1a&#39;;g.fillRect(x+58,y+38,24,52);<br />
+&nbsp;g.fillStyle=&#39;#fc0&#39;;g.fillRect(x+60,y+64,3,3);<br />
+&nbsp;g.fillStyle=&#39;#c22&#39;;g.fillRect(x+6,y+66,44,6);<br />
+&nbsp;g.fillStyle=&#39;#fff&#39;;g.font=&#39;bold 6px sans-serif&#39;;g.fillText(&#39;ОТКРЫТО&#39;,x+28,y+71);<br />
+}<br />
+function drawPlayer(){<br />
+&nbsp;if(P.inv&gt;0&amp;&amp;P.inv%6&lt;3)g.globalAlpha=.4;<br />
+&nbsp;const x=P.x,y=P.y,f=P.face,w=P.w,m=x+w/2;<br />
+&nbsp;const walk=Math.abs(P.vx)&gt;1&amp;&amp;P.vy==0?Math.sin(Date.now()/60)*3:0;<br />
+&nbsp;g.fillStyle=&#39;#235&#39;;g.fillRect(x+6,y+38,10,10);g.fillRect(x+20,y+38,10,10);<br />
+&nbsp;g.fillStyle=&#39;#531&#39;;g.fillRect(x+3+walk,y+47,14,5);g.fillRect(x+19-walk,y+47,14,5);<br />
+&nbsp;g.fillStyle=&#39;#111&#39;;g.fillRect(x+4,y+18,w-8,22);<br />
+&nbsp;g.fillRect(x,y+20,6,16);g.fillRect(x+w-6,y+20,6,16);<br />
+&nbsp;g.fillStyle=&#39;#e9b98a&#39;;g.fillRect(x,y+35,6,5);g.fillRect(x+w-6,y+35,6,5);<br />
+&nbsp;g.fillStyle=&#39;#fff&#39;;g.textAlign=&#39;center&#39;;g.font=&#39;bold 9px sans-serif&#39;;<br />
+&nbsp;g.fillText(&#39;Всё&#39;,m,y+28);g.fillText(&#39;Sam&#39;,m,y+37);<br />
+&nbsp;g.fillStyle=&#39;#e9b98a&#39;;g.fillRect(x+6,y+6,w-12,13);<br />
+&nbsp;g.fillRect(f&gt;0?x+w-8:x+4,y+10,4,5);<br />
+&nbsp;g.fillStyle=&#39;#c22&#39;;g.fillRect(x+5,y,w-10,8);<br />
+&nbsp;g.fillRect(f&gt;0?m:x+3,y+6,w/2-1,3);<br />
+&nbsp;g.fillStyle=&#39;#000&#39;;g.fillRect(m+f*7-1,y+9,3,4);<br />
+&nbsp;g.fillStyle=&#39;#321&#39;;g.fillRect(f&gt;0?m-2:x+6,y+14,w/2,3);<br />
+&nbsp;g.fillRect(m+f*9-2,y+13,4,3);<br />
+&nbsp;g.globalAlpha=1;<br />
+&nbsp;if(P.shield&gt;0){<br />
+&nbsp; const a=P.shield&lt;120&amp;&amp;P.shield%10&lt;5?.15:.35;<br />
+&nbsp; g.fillStyle=&#39;rgba(80,200,255,&#39;+a+&#39;)&#39;;g.strokeStyle=&#39;rgba(80,220,255,.9)&#39;;g.lineWidth=2;<br />
+&nbsp; g.beginPath();g.ellipse(m,y+26,34,40,0,0,7);g.fill();g.stroke();<br />
+&nbsp;}<br />
+}<br />
+function draw(){<br />
+&nbsp;g.clearRect(0,0,800,400);g.save();g.translate(-cam,0);<br />
+&nbsp;g.fillStyle=&#39;#4a4&#39;;plats.forEach(p=&gt;g.fillRect(p.x,p.y,p.w,p.h));<br />
+&nbsp;items.forEach(i=&gt;{if(!i.got)drawPhone(i.x,i.y)});<br />
+&nbsp;shields.forEach(s=&gt;{if(!s.got)drawWatch(s.x,s.y+Math.sin(Date.now()/250+s.x)*3,1)});<br />
+&nbsp;g.fillStyle=&#39;#d33&#39;;enemies.forEach(e=&gt;{if(e.hp&gt;0)g.fillRect(e.x,e.y,28,30)});<br />
+&nbsp;g.fillStyle=&#39;#fff&#39;;bullets.forEach(b=&gt;g.fillRect(b.x,b.y,b.w,b.h));<br />
+&nbsp;drawStore(goal.x,goal.y);<br />
+&nbsp;drawPlayer();<br />
+&nbsp;g.restore();<br />
+&nbsp;g.fillStyle=&#39;#000&#39;;g.font=&#39;18px sans-serif&#39;;g.textAlign=&#39;left&#39;;<br />
+&nbsp;g.fillText(&#39;&hearts;&#39;.repeat(Math.max(hp,0))+&#39; &nbsp;Смартфоны: &#39;+score+&#39;/&#39;+items.length+&#39; &nbsp;Уровень &#39;+(lvl+1)+&#39;/3&#39;,10,24);<br />
+&nbsp;if(P.shield&gt;0){drawWatch(10,34,.8);g.fillStyle=&#39;rgba(0,0,0,.4)&#39;;g.fillRect(40,46,100,8);<br />
+&nbsp; g.fillStyle=&#39;#4de1ff&#39;;g.fillRect(40,46,100*P.shield/SHIELD_TIME,8)}<br />
+&nbsp;if(state==&#39;win&#39;||state==&#39;lose&#39;){g.textAlign=&#39;center&#39;;g.fillStyle=&#39;#000&#39;;g.font=&#39;36px sans-serif&#39;;<br />
+&nbsp; g.fillText(state==&#39;win&#39;?&#39;ПОБЕДА! Вы прошли все уровни&#39;:&#39;ИГРА ОКОНЧЕНА&#39;,400,190);<br />
+&nbsp; g.font=&#39;18px sans-serif&#39;;g.fillText(&#39;Коснитесь экрана или Enter &mdash; заново&#39;,400,225)}<br />
+}<br />
+initAll();(function loop(){update();draw();requestAnimationFrame(loop)})();<br />
+&lt;/script&gt;&lt;/body&gt;&lt;/html&gt;</p>
+</body>
+</html>
